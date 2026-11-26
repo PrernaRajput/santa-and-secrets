@@ -9,7 +9,9 @@ npm install
 npm run dev
 ```
 
-The current experience is a front-end prototype. It demonstrates the participant screens, theme switcher, address copy/paste workflow, hobby validation (1–5), avatar selection, participation consent, and scratch reveal interaction. Participant progress is saved in the current browser using localStorage.
+The current experience is a front-end prototype. The participant sequence is Start → join question → avatar → details → confirmation. It includes the three-theme semicircle, screen-design carousel, address copy/paste guidance, hobby validation (1–5), and 20 gender-filterable avatar choices. Participant progress and the demo event schedule are saved in the current browser using localStorage.
+
+The confirmation screen moves through a giftee reveal, gift-sending deadline, and Secret Santa reveal based on the editable demo dates. Scratch/tap reveals are interactive; the final reveal also listens for device motion and plays a synthesized “faaaah” sound after a user gesture. The “Event admin” control is only a local preview setting, not an authenticated admin feature.
 
 ## Production integrations still required
 
