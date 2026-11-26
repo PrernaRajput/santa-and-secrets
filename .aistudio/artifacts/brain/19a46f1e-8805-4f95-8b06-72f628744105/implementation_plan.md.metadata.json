@@ -1,0 +1,6 @@
+{
+  "summary":  "Plan to fix the case-sensitive Firestore admin permission error, add in-app co-admin email management with hardened security rules, and display friendly readable error alerts in the Admin dashboard.",
+  "updatedAt":  "2026-11-26T19:36:44.933620064Z",
+  "requestFeedback":  true,
+  "userFacing":  true
+}

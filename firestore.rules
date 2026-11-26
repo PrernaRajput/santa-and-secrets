@@ -1,0 +1,357 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable Hardened Helpers
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function callerEmailHash() {
+      return hashing.sha256(request.auth.token.email.lower()).toHexString().lower();
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn()
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() == 'prernarajput09.cs@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isSignedIn() && (
+          exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+          || (
+            request.auth.token.email is string
+            && exists(/databases/$(database)/documents/admins/$(callerEmailHash()))
+          )
+        )
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidHashId(id) {
+      return id is string && id.size() == 64 && id.matches('^[a-f0-9]{64}$');
+    }
+
+    function isValidOptionalString(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isValidNonEmptyString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidAddress(addr) {
+      return addr is map
+        && addr.keys().hasAll(['line1', 'line2', 'landmark', 'city', 'state', 'postalCode', 'phone'])
+        && addr.keys().hasOnly(['line1', 'line2', 'landmark', 'city', 'state', 'postalCode', 'phone'])
+        && isValidNonEmptyString(addr.line1, 3, 200)
+        && isValidOptionalString(addr.line2, 200)
+        && isValidOptionalString(addr.landmark, 120)
+        && isValidNonEmptyString(addr.city, 2, 80)
+        && isValidNonEmptyString(addr.state, 2, 80)
+        && isValidNonEmptyString(addr.postalCode, 4, 12)
+        && isValidOptionalString(addr.phone, 20);
+    }
+
+    function isValidHobbies(hobbies) {
+      return hobbies is list
+        && hobbies.size() >= 1
+        && hobbies.size() <= 5
+        && hobbies[0] is string
+        && hobbies[0].size() >= 1
+        && hobbies[0].size() <= 40;
+    }
+
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['email', 'displayName', 'createdAt'])
+        && data.keys().hasOnly(['email', 'displayName', 'createdAt'])
+        && isValidNonEmptyString(data.email, 5, 160)
+        && data.email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$')
+        && isValidOptionalString(data.displayName, 100)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidEvent(data) {
+      return data.keys().hasAll([
+          'name', 'timezone', 'registrationOpen', 'registrationDeadline',
+          'gifteeRevealAt', 'giftDeadline', 'santaIdentityRevealAt',
+          'isMatched', 'participantCount', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'name', 'timezone', 'registrationOpen', 'registrationDeadline',
+          'gifteeRevealAt', 'giftDeadline', 'santaIdentityRevealAt',
+          'isMatched', 'matchedAt', 'participantCount', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && isValidNonEmptyString(data.name, 2, 120)
+        && isValidNonEmptyString(data.timezone, 2, 64)
+        && data.registrationOpen is bool
+        && data.registrationDeadline is timestamp
+        && data.gifteeRevealAt is timestamp
+        && data.giftDeadline is timestamp
+        && data.santaIdentityRevealAt is timestamp
+        && data.isMatched is bool
+        && data.participantCount is int
+        && data.participantCount >= 0
+        && data.participantCount <= 500
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (!('matchedAt' in data) || data.matchedAt == null || data.matchedAt is timestamp);
+    }
+
+    function isValidInvitation(data) {
+      return data.keys().hasAll(['eventId', 'label', 'status', 'participantKey', 'expiresAt', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['eventId', 'label', 'status', 'participantKey', 'expiresAt', 'createdAt', 'updatedAt', 'claimedAt'])
+        && isValidId(data.eventId)
+        && isValidOptionalString(data.label, 100)
+        && data.status in ['pending', 'claimed', 'revoked']
+        && (data.participantKey == '' || isValidHashId(data.participantKey))
+        && data.expiresAt is timestamp
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (!('claimedAt' in data) || data.claimedAt == null || data.claimedAt is timestamp);
+    }
+
+    function isValidParticipant(data) {
+      return data.keys().hasAll([
+          'eventId', 'invitationHash', 'name', 'address', 'hobbies',
+          'avatarId', 'genderPreference', 'selectedTheme', 'hasJoined',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'eventId', 'invitationHash', 'name', 'address', 'hobbies',
+          'avatarId', 'genderPreference', 'selectedTheme', 'hasJoined',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.eventId)
+        && (data.invitationHash == '' || isValidHashId(data.invitationHash))
+        && isValidNonEmptyString(data.name, 1, 100)
+        && isValidAddress(data.address)
+        && isValidHobbies(data.hobbies)
+        && isValidId(data.avatarId)
+        && data.genderPreference in ['all', 'female', 'male', 'neutral']
+        && data.selectedTheme in ['santa', 'chocolate', 'funny']
+        && data.hasJoined is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMatch(data) {
+      return data.keys().hasAll([
+          'eventId', 'giverKey', 'recipientName', 'recipientAvatarId',
+          'recipientHobbies', 'recipientAddress', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'eventId', 'giverKey', 'recipientName', 'recipientAvatarId',
+          'recipientHobbies', 'recipientAddress', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.eventId)
+        && isValidHashId(data.giverKey)
+        && isValidNonEmptyString(data.recipientName, 1, 100)
+        && isValidId(data.recipientAvatarId)
+        && isValidHobbies(data.recipientHobbies)
+        && isValidAddress(data.recipientAddress)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSantaReveal(data) {
+      return data.keys().hasAll([
+          'eventId', 'recipientKey', 'santaName', 'santaAvatarId',
+          'santaHobbies', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'eventId', 'recipientKey', 'santaName', 'santaAvatarId',
+          'santaHobbies', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.eventId)
+        && isValidHashId(data.recipientKey)
+        && isValidNonEmptyString(data.santaName, 1, 100)
+        && isValidId(data.santaAvatarId)
+        && isValidHobbies(data.santaHobbies)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Connection test path (read-only ping)
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // Admins Collection (keyed by Auth UID or SHA-256 hash of lowercase organizer email)
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId)
+        && isSignedIn()
+        && (
+          request.auth.uid == adminId
+          || (request.auth.token.email is string && callerEmailHash() == adminId)
+          || isAdmin()
+        );
+      allow list: if isAdmin();
+      allow create: if isValidId(adminId)
+        && isValidAdminUser(incoming())
+        && isAdmin()
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(adminId)
+        && isValidAdminUser(incoming())
+        && isAdmin()
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(adminId) && isAdmin();
+    }
+
+    // Events Collection (Safe public schedule — no PII)
+    match /events/{eventId} {
+      allow get: if isValidId(eventId);
+      allow list: if isAdmin();
+      allow create: if isValidId(eventId)
+        && isValidEvent(incoming())
+        && isAdmin()
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(eventId)
+        && isValidEvent(incoming())
+        && isAdmin()
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(eventId) && isAdmin();
+    }
+
+    // Invitations Collection (Keyed by 64-hex SHA-256 hash of 256-bit token)
+    match /invitations/{tokenHash} {
+      allow get: if isValidHashId(tokenHash);
+      allow list: if isAdmin();
+      allow create: if isValidHashId(tokenHash)
+        && isValidInvitation(incoming())
+        && isAdmin()
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/events/$(incoming().eventId));
+      allow update: if isValidHashId(tokenHash)
+        && isValidInvitation(incoming())
+        && incoming().eventId == existing().eventId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            // Action: One-time invitation claim (terminal transition pending -> claimed)
+            existing().status == 'pending'
+            && existing().expiresAt > request.time
+            && incoming().status == 'claimed'
+            && isValidHashId(incoming().participantKey)
+            && incoming().claimedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'participantKey', 'claimedAt', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidHashId(tokenHash) && isAdmin();
+    }
+
+    // Participants Collection (PII isolated by 256-bit capability hash; listing strictly Admin-only)
+    match /participants/{participantKey} {
+      allow get: if isValidHashId(participantKey);
+      allow list: if isAdmin();
+      allow create: if isValidHashId(participantKey)
+        && isValidParticipant(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            exists(/databases/$(database)/documents/events/$(incoming().eventId))
+            && get(/databases/$(database)/documents/events/$(incoming().eventId)).data.registrationOpen == true
+            && get(/databases/$(database)/documents/events/$(incoming().eventId)).data.isMatched == false
+          )
+        );
+      allow update: if isValidHashId(participantKey)
+        && isValidParticipant(incoming())
+        && incoming().eventId == existing().eventId
+        && incoming().invitationHash == existing().invitationHash
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            // Action: Update participant details, hobbies, avatar, theme, or join consent
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'address', 'hobbies', 'avatarId', 'genderPreference', 'selectedTheme', 'hasJoined', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidHashId(participantKey) && isAdmin();
+    }
+
+    // Time-Locked Giftee Matches (Server clock enforces gifteeRevealAt)
+    match /matches/{participantKey} {
+      allow get: if isValidHashId(participantKey) && (
+        isAdmin()
+        || (
+          exists(/databases/$(database)/documents/events/$(existing().eventId))
+          && get(/databases/$(database)/documents/events/$(existing().eventId)).data.gifteeRevealAt <= request.time
+        )
+      );
+      allow list: if isAdmin();
+      allow create: if isValidHashId(participantKey)
+        && isValidMatch(incoming())
+        && isAdmin()
+        && incoming().giverKey == participantKey
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/events/$(incoming().eventId));
+      allow update: if isValidHashId(participantKey)
+        && isValidMatch(incoming())
+        && isAdmin()
+        && incoming().eventId == existing().eventId
+        && incoming().giverKey == existing().giverKey
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidHashId(participantKey) && isAdmin();
+    }
+
+    // Time-Locked Secret Santa Identity Reveals (Server clock enforces santaIdentityRevealAt)
+    match /santaReveals/{participantKey} {
+      allow get: if isValidHashId(participantKey) && (
+        isAdmin()
+        || (
+          exists(/databases/$(database)/documents/events/$(existing().eventId))
+          && get(/databases/$(database)/documents/events/$(existing().eventId)).data.santaIdentityRevealAt <= request.time
+        )
+      );
+      allow list: if isAdmin();
+      allow create: if isValidHashId(participantKey)
+        && isValidSantaReveal(incoming())
+        && isAdmin()
+        && incoming().recipientKey == participantKey
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/events/$(incoming().eventId));
+      allow update: if isValidHashId(participantKey)
+        && isValidSantaReveal(incoming())
+        && isAdmin()
+        && incoming().eventId == existing().eventId
+        && incoming().recipientKey == existing().recipientKey
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidHashId(participantKey) && isAdmin();
+    }
+  }
+}

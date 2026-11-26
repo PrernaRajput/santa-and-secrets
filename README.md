@@ -1,20 +1,20 @@
-# Secret Santa
+<div align="center">
+<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
+</div>
 
-A mobile-first Secret Santa participant experience built with React, TypeScript, Vite, and Framer Motion.
+# Run and deploy your AI Studio app
 
-## Run locally
+This contains everything you need to run your app locally.
 
-```sh
-npm install
-npm run dev
-```
+View your app in AI Studio: https://ai.studio/apps/19a46f1e-8805-4f95-8b06-72f628744105
 
-The current experience is a front-end prototype. The participant sequence is Start → join question → avatar → details → confirmation. It includes the three-theme semicircle, screen-design carousel, address copy/paste guidance, hobby validation (1–5), and 20 gender-filterable avatar choices. Participant progress and the demo event schedule are saved in the current browser using localStorage.
+## Run Locally
 
-The confirmation screen moves through a giftee reveal, gift-sending deadline, and Secret Santa reveal based on the editable demo dates. Scratch/tap reveals are interactive; the final reveal also listens for device motion and plays a synthesized “faaaah” sound after a user gesture. The “Event admin” control is only a local preview setting, not an authenticated admin feature.
+**Prerequisites:**  Node.js
 
-## Production integrations still required
 
-The repository started without an application or backend. Invitation validation, secure HttpOnly sessions, Firestore persistence/rules, scheduled matching, admin tools, and protected reveal APIs are not implemented. The sample countdown and reveal data are presentation fixtures; they must not be used to run a real gift exchange. Configure Firebase Admin credentials and Vercel Functions, define event dates/timezone and admin authentication, then replace local prototype state with authenticated API calls before collecting real addresses or assignments.
-
-Provider buttons explain the manual address copy/paste flow; the site does not claim to import accounts from Blinkit, Amazon, Zomato, or Flipkart.
+1. Install dependencies:
+   `npm install`
+2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
+3. Run the app:
+   `npm run dev`
